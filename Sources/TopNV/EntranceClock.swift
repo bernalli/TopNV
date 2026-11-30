@@ -58,12 +58,12 @@ final class EntranceClock: NSObject, EntranceTiming {
   private func makeLink() -> (() -> Void)? {
     if let installDisplayLink { return installDisplayLink(self) }
     guard let screen = NSScreen.screens.first(where: { $0.displayID == display }) else { return nil }
-    let link = screen.displayLink(target: self, selector: #selector(tick))
+    let link = screen.displayLink(target: self, selector: #selector(tick(_:)))
     link.add(to: .main, forMode: .common)
     return { link.invalidate() }
   }
 
-  @objc private func tick() {
+  @objc private func tick(_ sender: CADisplayLink) {
     step()
   }
 

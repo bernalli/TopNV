@@ -4,7 +4,7 @@ import XCTest
 final class EntrancePacerTests: XCTestCase {
   private let calmDuration = BarAnimation.calm.durationMS  // 570 ms; bar finishes expanding at 410.4 ms
 
-  func testInitialStallBeyondReturnDurationStillPlaysVisibleExpansionFrames() {
+  func testInitialStallBeyondReturnDurationStillPlaysVisibleExpansionFrames() throws {
     var pacer = EntrancePacer(durationMS: calmDuration, initialElapsedMS: 0, startTime: 100.0, usesReturnTiming: true)
     var frames: [Double] = []
     var finished = false
@@ -25,9 +25,10 @@ final class EntrancePacerTests: XCTestCase {
     XCTAssertTrue(finished)
     let expandingFrames = frames.filter { $0 > 0 && $0 < 410.4 }
     XCTAssertGreaterThanOrEqual(expandingFrames.count, 10, "expected smooth expansion frames after 350 ms stall")
-    XCTAssertLessThan(frames[0], 100, "first frame after stall must start near the notch, not full width")
-    for index in 1..<frames.count {
-      XCTAssertGreaterThanOrEqual(frames[index], frames[index - 1])
+    let firstFrame = try XCTUnwrap(frames.first)
+    XCTAssertLessThan(firstFrame, 100, "first frame after stall must start near the notch, not full width")
+    for (previous, current) in zip(frames, frames.dropFirst()) {
+      XCTAssertGreaterThanOrEqual(current, previous)
     }
   }
 
@@ -132,6 +133,19 @@ final class EntrancePacerTests: XCTestCase {
       }
       XCTAssertGreaterThanOrEqual(elapsed, 0)
     }
+  }
+
+  func testPreviewPauseUnderEightHzLoadStillPlaysVisibleMotion() {
+    var pacer = EntrancePacer(durationMS: calmDuration, initialElapsedMS: -600,
+                              startTime: 0.0, usesReturnTiming: false)
+    for tick in 1...4 {
+      XCTAssertEqual(pacer.tick(at: Double(tick) * 0.125), .wait)
+    }
+    guard case let .frame(fifth) = pacer.tick(at: 5 * 0.125) else {
+      XCTFail("expected first visible frame on fifth 8 Hz tick")
+      return
+    }
+    XCTAssertEqual(fifth, 25.0, accuracy: 0.001)
   }
 
   func testOverdueIgnoresShortLoadSpikeAndRecoversFromDeadLinkOrWallCap() {

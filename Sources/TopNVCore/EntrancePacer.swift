@@ -48,7 +48,8 @@ public struct EntrancePacer: Equatable, Sendable {
     }
     let rawDeltaMS = max(0, (now - lastTickWallTime) * 1000)
     lastTickWallTime = max(lastTickWallTime, now)
-    pacedMS += min(rawDeltaMS, Self.maxFrameStepMS)
+    let remainingPauseMS = max(0, -pacedMS)
+    pacedMS += min(rawDeltaMS, remainingPauseMS + Self.maxFrameStepMS)
     if pacedMS < 0 {
       return .wait
     }
