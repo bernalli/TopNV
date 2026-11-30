@@ -16,81 +16,106 @@ protocol EntranceTiming: AnyObject {
 @MainActor
 final class EntranceClock: NSObject, EntranceTiming {
   private static let logger = Logger(subsystem: "TopNV", category: "DesktopReturn")
-  /// Minimum time in milliseconds without a display-link tick before finishing an expired entrance.
-  private static let overdueMS = 300.0
   private let display: UInt32
-  private var link: CADisplayLink?
+  private let now: () -> Double
+  private let isReduceMotion: () -> Bool
+  private let installDisplayLink: ((EntranceClock) -> (() -> Void)?)?
+  private var invalidateLink: (() -> Void)?
   private var returnID: String?
   private var sawEnd = false
-  private var timing: ReturnTiming?
-  private var startTime = 0.0
-  private var lastTick = 0.0
-  private var durationMS = 0.0
+  private var pacer: EntrancePacer?
   private var onFrame: ((Double) -> Void)?
   private var onFinish: (() -> Void)?
 
-  init(display: UInt32) { self.display = display }
+  init(display: UInt32,
+       now: @escaping () -> Double = { CACurrentMediaTime() },
+       isReduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+       installDisplayLink: ((EntranceClock) -> (() -> Void)?)? = nil) {
+    self.display = display
+    self.now = now
+    self.isReduceMotion = isReduceMotion
+    self.installDisplayLink = installDisplayLink
+  }
 
   func start(_ entrance: BarEntrance, returnSignal: Double?, onFrame: @escaping (Double) -> Void,
              onFinish: @escaping () -> Void) {
     cancel()
-    guard let screen = NSScreen.screens.first(where: { $0.displayID == display }),
-          !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { onFinish(); return }
-    if let returnSignal {
-      timing = ReturnTiming()
+    guard !isReduceMotion(), let invalidate = makeLink() else { onFinish(); return }
+    if let returnSignal, returnSignal.isFinite {
       returnID = "\(display)/\(Int(returnSignal * 1000))"
       record("signalStart", at: returnSignal)
     }
     self.onFrame = onFrame
     self.onFinish = onFinish
-    let now = CACurrentMediaTime()
-    durationMS = entrance.durationMS
-    startTime = now - entrance.elapsedMS / 1000
-    lastTick = now
+    let startNow = now()
+    pacer = EntrancePacer(durationMS: entrance.durationMS, initialElapsedMS: entrance.elapsedMS,
+                          startTime: startNow, usesReturnTiming: returnSignal != nil)
     // The start plan already contains the first frame, including a preview's initial pause.
-    record("animationStart", at: now)
+    record("animationStart", at: startNow)
+    invalidateLink = invalidate
+  }
+
+  private func makeLink() -> (() -> Void)? {
+    if let installDisplayLink { return installDisplayLink(self) }
+    guard let screen = NSScreen.screens.first(where: { $0.displayID == display }) else { return nil }
     let link = screen.displayLink(target: self, selector: #selector(tick))
-    self.link = link
     link.add(to: .main, forMode: .common)
+    return { link.invalidate() }
   }
 
   @objc private func tick() {
-    let now = CACurrentMediaTime()
-    lastTick = now
-    let realMS = (now - startTime) * 1000
-    let elapsed = timing.map { $0.progress(at: realMS) * durationMS } ?? realMS
-    if elapsed >= durationMS {
-      let timedOut = timing?.usesTimeout == true
-      finish(timedOut ? "signalTimeout" : "complete", awaitingEnd: timedOut)
-    } else if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    step()
+  }
+
+  func stepForTesting() {
+    step()
+  }
+
+  private func step() {
+    guard invalidateLink != nil, var active = pacer else { return }
+    if isReduceMotion() {
       cancel()
-    } else if elapsed >= 0 {
+      return
+    }
+    let result = active.tick(at: now())
+    pacer = active
+    switch result {
+    case .wait:
+      break
+    case let .frame(elapsed):
       onFrame?(elapsed)
+    case let .finish(reason):
+      switch reason {
+      case .complete:
+        finish("complete", awaitingEnd: false)
+      case .signalTimeout:
+        finish("signalTimeout", awaitingEnd: true)
+      case .overdue:
+        finish("overdue", awaitingEnd: true)
+      }
     }
   }
 
   func surfaceEnded(at time: Double) {
     guard returnID != nil, !sawEnd else { return }
     sawEnd = true
-    let receivedAt = (CACurrentMediaTime() - startTime) * 1000
-    timing?.surfaceEnded(at: (time - startTime) * 1000, receivedAt: receivedAt)
+    pacer?.surfaceEnded(at: time, receivedAt: now())
     record("signalEnd", at: time)
-    if link == nil { returnID = nil }
+    if invalidateLink == nil { returnID = nil }
   }
 
   func finishIfOverdue() {
-    let now = CACurrentMediaTime()
-    guard link != nil, (now - startTime) * 1000 >= durationMS, (now - lastTick) * 1000 >= Self.overdueMS else { return }
+    guard invalidateLink != nil, let pacer, pacer.isOverdue(at: now()) else { return }
     finish("overdue", awaitingEnd: true)
   }
 
   func cancel() { finish("cancelled") }
 
   private func finish(_ reason: String, awaitingEnd: Bool = false) {
-    if link != nil { record("animationEnd_\(reason)", at: CACurrentMediaTime()) }
-    link?.invalidate()
-    link = nil
-    timing = nil
+    if invalidateLink != nil { record("animationEnd_\(reason)", at: now()) }
+    invalidateLink?()
+    invalidateLink = nil
+    pacer = nil
     if !awaitingEnd || sawEnd { returnID = nil }
     if returnID == nil { sawEnd = false }
     onFrame = nil
@@ -100,7 +125,7 @@ final class EntranceClock: NSObject, EntranceTiming {
   }
 
   private func record(_ event: String, at time: Double) {
-    guard let returnID else { return }
+    guard let returnID, time.isFinite else { return }
     let line = "return=\(returnID) \(event)MS=\(Int(time * 1000))"
     Self.logger.info("\(line, privacy: .public)")
   }

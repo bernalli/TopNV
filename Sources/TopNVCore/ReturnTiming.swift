@@ -1,5 +1,5 @@
 /// Maps milliseconds since the first return signal to the production animation track.
-public struct ReturnTiming {
+public struct ReturnTiming: Equatable, Sendable {
   // Median of 16 layer-18 returns on November 19 (262...301 ms).
   public static let durationMS = 292.0
   private static let sampleMS = 1000.0 / 30
