@@ -116,9 +116,10 @@ final class BarAnimationTests: XCTestCase {
     let arrival = end * 0.80
     let times = [-Double.infinity, -1000, -1, 0] + stride(from: 1.0, through: end, by: 7)
       + [end, end + 1, 5000, .infinity]
-    for (width, notch) in [(1512.0, 185.0), (1000, 150), (1000, 0), (1000, -40), (1000, 10), (1000, 1200), (0, 0)] {
+    for (width, notch) in [(1512.0, 185.0), (1000, 150), (1000, 0), (1000, -40), (1000, 10),
+                           (1000, 1200), (1000, .infinity), (1000, .nan), (0, 0)] {
       let half = width / 2
-      let start = min(max(0, notch / 2 - width * 0.011), max(half, 0))
+      let start = BarAnimation.calmNotchStart(width: width, notch: notch)
       var previous = (halfWidth: -Double.infinity, top: 0.0, bottom: 0.0)
       for time in times {
         let frame = variant.frame(at: time, width: width, height: 33, notch: notch)
@@ -131,13 +132,11 @@ final class BarAnimationTests: XCTestCase {
         XCTAssertEqual(top, bottom, context)
         XCTAssertTrue((0...1).contains(top), context)
         XCTAssertGreaterThanOrEqual(top, previous.top, context)
-        if notch <= width {
-          XCTAssertGreaterThanOrEqual(frame.halfWidth, start - 1e-9, context)
-          XCTAssertLessThanOrEqual(frame.halfWidth, half + 1e-9, context)
-          XCTAssertGreaterThanOrEqual(frame.halfWidth, previous.halfWidth - 1e-9, context)
-        }
+        XCTAssertGreaterThanOrEqual(frame.halfWidth, start - 1e-9, context)
+        XCTAssertLessThanOrEqual(frame.halfWidth, half + 1e-9, context)
+        XCTAssertGreaterThanOrEqual(frame.halfWidth, previous.halfWidth - 1e-9, context)
         if time <= 0 {
-          XCTAssertEqual(frame.halfWidth, max(0, notch / 2 - width * 0.011), accuracy: 1e-9, context)
+          XCTAssertEqual(frame.halfWidth, start, accuracy: 1e-9, context)
           XCTAssertEqual(top, 0, context)
         }
         if time >= arrival + 1 { XCTAssertEqual(frame.halfWidth, half, accuracy: 1e-9, context) }

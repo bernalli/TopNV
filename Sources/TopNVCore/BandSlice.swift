@@ -14,10 +14,7 @@ public struct BandSlice {
 
   /// Inner half-width behind the hardware notch where slices do not need to be placed.
   public static func notchStart(width: CGFloat, notchWidth: CGFloat) -> CGFloat {
-    guard width.isFinite, width > 0 else { return 0 }
-    guard notchWidth.isFinite, notchWidth > 0, notchWidth < width else { return 0 }
-    let start = max(0, (notchWidth / 2 - width * BarAnimation.notchCornerFraction).rounded(.down))
-    return start < width / 2 ? start : 0
+    CGFloat(BarAnimation.calmNotchStart(width: Double(width), notch: Double(notchWidth))).rounded(.down)
   }
 
   public func opacity(radius: CGFloat) -> CGFloat {
@@ -29,7 +26,8 @@ public struct BandSlice {
   }
 
   public static func pairs(in frame: CGRect, notchWidth: CGFloat = 0) -> [BandSlice] {
-    guard frame.origin.x.isFinite, frame.origin.y.isFinite,
+    guard !frame.isNull, !frame.isInfinite,
+          frame.origin.x.isFinite, frame.origin.y.isFinite,
           frame.size.width.isFinite, frame.size.height.isFinite,
           frame.size.width > 0, frame.size.height > 0,
           frame.midX.isFinite, frame.maxX.isFinite, frame.maxY.isFinite else { return [] }
@@ -51,12 +49,18 @@ public struct BandSlice {
     }
     guard maxRampEnd.isFinite else { return [] }
     let tail = maxRampEnd - radius
-    return bounds.map { sliceInner, sliceOuter in
+    var slices: [BandSlice] = []
+    slices.reserveCapacity(bounds.count)
+    for (sliceInner, sliceOuter) in bounds {
       let width = sliceOuter - sliceInner
       let right = CGRect(x: frame.midX + sliceInner, y: frame.minY, width: width, height: frame.size.height)
       let left = CGRect(x: frame.midX - sliceOuter, y: frame.minY, width: width, height: frame.size.height)
-      return BandSlice(left: left, right: right, inner: sliceInner,
-                       rampWidth: width * featherSlices, origin: origin, end: radius, tail: tail)
+      guard !right.isInfinite, !left.isInfinite,
+            right.minX.isFinite, right.maxX.isFinite,
+            left.minX.isFinite, left.maxX.isFinite else { return [] }
+      slices.append(BandSlice(left: left, right: right, inner: sliceInner,
+                              rampWidth: width * featherSlices, origin: origin, end: radius, tail: tail))
     }
+    return slices
   }
 }

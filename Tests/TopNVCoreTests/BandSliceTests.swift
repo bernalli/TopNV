@@ -70,12 +70,26 @@ final class BandSliceTests: XCTestCase {
       }
     }
 
-    // Two-slice soft front: mid-travel lights two adjacent pairs partially on a 14-inch display.
+  }
+
+  func testTwoSliceSoftFrontBlendsTwoAdjacentPairsOnA14InchDisplay() {
+    // Two-slice soft front: mid-travel lights two adjacent pairs partially, with 1 inside and 0 outside.
     let frame = CGRect(x: 0, y: 0, width: 1512, height: 33)
     let slices = BandSlice.pairs(in: frame, notchWidth: 185)
+    let startAtZero = BarAnimation.calm.frame(at: 0, width: 1512, height: 33, notch: 185).halfWidth
+    XCTAssertLessThan(slices[0].opacity(radius: startAtZero), 0.03)
+    XCTAssertTrue(slices.dropFirst().allSatisfy { $0.opacity(radius: startAtZero) == 0 })
+
     let midRadius = (BandSlice.notchStart(width: 1512, notchWidth: 185) + 756) / 2
-    let partial = slices.map { $0.opacity(radius: midRadius) }.filter { $0 > 0 && $0 < 1 }
-    XCTAssertGreaterThanOrEqual(partial.count, 2)
+    let alphas = slices.map { $0.opacity(radius: midRadius) }
+    let partialIndices = alphas.indices.filter { alphas[$0] > 0 && alphas[$0] < 1 }
+    XCTAssertEqual(partialIndices.count, 2)
+    if partialIndices.count == 2 {
+      XCTAssertEqual(partialIndices[1], partialIndices[0] + 1)
+      XCTAssertGreaterThan(alphas[partialIndices[0]], alphas[partialIndices[1]])
+      XCTAssertTrue(alphas[..<partialIndices[0]].allSatisfy { $0 == 1 })
+      XCTAssertTrue(alphas[(partialIndices[1] + 1)...].allSatisfy { $0 == 0 })
+    }
   }
 
   func testDegenerateFramesAndNotchesFallBackSafely() {
@@ -92,12 +106,16 @@ final class BandSliceTests: XCTestCase {
     }
     let invalidFrames: [CGRect] = [
       .zero,
+      .null,
+      .infinite,
       CGRect(x: 0, y: 0, width: -200, height: 33),
       CGRect(x: 0, y: 0, width: 200, height: -33),
       CGRect(x: CGFloat.nan, y: 0, width: 200, height: 33),
       CGRect(x: 0, y: CGFloat.infinity, width: 200, height: 33),
       CGRect(x: 1e308, y: 0, width: 1e308, height: 33),
-      CGRect(x: 0, y: 1e308, width: 200, height: 1e308)
+      CGRect(x: 0, y: 1e308, width: 200, height: 1e308),
+      // Parent maxX is finite, but the outermost right slice overflows maxX to +infinity.
+      CGRect(x: 8.97091007729144e307, y: 0, width: 9.006021271331717e307, height: 33)
     ]
     for frame in invalidFrames {
       XCTAssertTrue(BandSlice.pairs(in: frame, notchWidth: 60).isEmpty, "\(frame)")

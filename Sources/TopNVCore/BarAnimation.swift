@@ -45,6 +45,14 @@ public enum BarAnimation: String, CaseIterable, Sendable {
   public static let calmCornerStartProgress = 0.72
   public static let notchCornerFraction = 0.011
 
+  /// Starting half-width for `.calm` inside the notch corner allowance, normalized to `0` for invalid notches.
+  public static func calmNotchStart(width: Double, notch: Double) -> Double {
+    guard width.isFinite, width > 0 else { return 0 }
+    guard notch.isFinite, notch > 0, notch < width else { return 0 }
+    let start = max(0, notch / 2 - width * Self.notchCornerFraction)
+    return start < width / 2 ? start : 0
+  }
+
   private static func calmProgress(at time: Double) -> Double {
     AnimationTiming.bandTravel.progress(time, to: Self.calmTravelMS)
   }
@@ -71,7 +79,8 @@ public enum BarAnimation: String, CaseIterable, Sendable {
       result.radius = min(999 * (1 - second), height / 2, result.halfWidth)
       result.glyphOpacity = AnimationTiming.linear.progress(time, from: 676.4, to: 890)
     case .calm:
-      result.halfWidth = start + (half - start) * Self.calmProgress(at: time)
+      let calmStart = Self.calmNotchStart(width: width, notch: notch)
+      result.halfWidth = calmStart + (half - calmStart) * Self.calmProgress(at: time)
     case .stretch:
       result.halfWidth = start + (half + 1.5 * radius - start) * AnimationTiming.settle.progress(time, to: 504)
       result.radius = min(radius, height, result.halfWidth)
