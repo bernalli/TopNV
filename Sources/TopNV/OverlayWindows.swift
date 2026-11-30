@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import TopNVCore
 
 enum OverlayLevel {
@@ -43,21 +44,24 @@ final class BarWindow: OverlayWindow {
   }
 }
 
-/// One rounded screen corner: a black square with a quarter circle cut out of it.
+/// One rounded screen corner: a black mask with a continuous Apple-style corner cut out of it.
 final class CornerWindow: OverlayWindow {
-  init(corner: ScreenCorner, frame: CGRect) {
+  init(corner: ScreenCorner, frame: CGRect, radius: CGFloat = ScreenGeometry.cornerRadius) {
     super.init(
       frame: frame, level: OverlayLevel.corner, isOpaque: false, behavior: OverlayBehavior.corner)
-    contentView = CornerView(corner: corner)
+    contentView = CornerView(corner: corner, radius: radius)
   }
 }
 
-private final class CornerView: NSView {
+class CornerView: NSView {
   private let corner: ScreenCorner
+  private let radius: CGFloat
 
-  init(corner: ScreenCorner) {
+  init(corner: ScreenCorner, radius: CGFloat = ScreenGeometry.cornerRadius) {
     self.corner = corner
+    self.radius = radius
     super.init(frame: .zero)
+    layerContentsRedrawPolicy = .onSetNeedsDisplay
   }
 
   @available(*, unavailable)
@@ -67,16 +71,37 @@ private final class CornerView: NSView {
 
   override var isOpaque: Bool { false }
 
+  override func setFrameSize(_ newSize: NSSize) {
+    let changed = frame.size != newSize
+    super.setFrameSize(newSize)
+    if changed { needsDisplay = true }
+  }
+
   override func draw(_ dirtyRect: NSRect) {
-    let side = bounds.width
-    guard side > 0 else { return }
-    let center = ScreenGeometry.arcCenter(for: corner, side: side)
-    // Even-odd fill of square + circle leaves the quarter disc transparent.
-    let path = NSBezierPath(rect: bounds)
-    path.appendOval(
-      in: NSRect(x: center.x - side, y: center.y - side, width: side * 2, height: side * 2))
-    path.windingRule = .evenOdd
-    NSColor.black.setFill()
-    path.fill()
+    guard let context = NSGraphicsContext.current?.cgContext else { return }
+    draw(in: context, bounds: bounds)
+  }
+
+  func draw(in context: CGContext, bounds: CGRect) {
+    guard !bounds.isNull, !bounds.isInfinite,
+          bounds.origin.x.isFinite, bounds.origin.y.isFinite,
+          bounds.size.width.isFinite, bounds.size.height.isFinite,
+          bounds.size.width > 0, bounds.size.height > 0 else { return }
+    let side = min(bounds.size.width, bounds.size.height)
+    let effectiveRadius = ScreenGeometry.effectiveCornerRadius(radius, windowSide: side)
+    guard effectiveRadius > 0 else { return }
+    let cutoutRect = ScreenGeometry.cornerCutoutRect(for: corner, in: bounds)
+    guard !cutoutRect.isEmpty else { return }
+    // Even-odd fill of bounds + continuous rounded rectangle leaves the interior transparent.
+    let cutout = RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+      .path(in: cutoutRect).cgPath
+    context.saveGState()
+    context.clip(to: bounds)
+    context.beginPath()
+    context.addRect(bounds)
+    context.addPath(cutout)
+    context.setFillColor(NSColor.black.cgColor)
+    context.fillPath(using: .evenOdd)
+    context.restoreGState()
   }
 }

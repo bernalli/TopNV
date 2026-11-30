@@ -116,8 +116,10 @@ final class BarGeometryTests: XCTestCase {
       let corners = BarGeometry.corners(display: frame, bandHeight: height, rounded: true)
       let top = frame.maxY - (height ?? 0)
       XCTAssertEqual(corners.count, 4)
-      XCTAssertEqual(corners[.topLeft], CGRect(x: frame.minX, y: top - 15, width: 15, height: 15))
-      XCTAssertEqual(corners[.topRight], CGRect(x: frame.maxX - 15, y: top - 15, width: 15, height: 15))
+      XCTAssertEqual(corners[.topLeft], CGRect(x: frame.minX, y: top - 24, width: 24, height: 24))
+      XCTAssertEqual(corners[.topRight], CGRect(x: frame.maxX - 24, y: top - 24, width: 24, height: 24))
+      XCTAssertEqual(corners[.bottomLeft], CGRect(x: frame.minX, y: frame.minY, width: 24, height: 24))
+      XCTAssertEqual(corners[.bottomRight], CGRect(x: frame.maxX - 24, y: frame.minY, width: 24, height: 24))
     }
   }
 

@@ -58,16 +58,20 @@ public enum BarGeometry {
     return CGRect(x: 0, y: flipped ? top : 0, width: size.width, height: size.height - top)
   }
 
-  /// The four square corner rectangles (side = radius) for a screen.
+  /// The four square corner window rectangles sized to hold a continuous corner of nominal `radius`.
   /// Top corners start below `topInset`; negative or non-finite insets are treated as zero.
-  /// Returns an empty dictionary when the radius or remaining height is zero (no windows needed).
+  /// Returns an empty dictionary when the radius, frame or remaining height is invalid (no windows needed).
   static func cornerRects(
     frame: CGRect, radius: CGFloat, topInset: CGFloat = 0
   ) -> [ScreenCorner: CGRect] {
+    guard !frame.isNull, !frame.isInfinite,
+          frame.minX.isFinite, frame.minY.isFinite,
+          frame.maxX.isFinite, frame.maxY.isFinite,
+          frame.size.width > 0, frame.size.height > 0 else { return [:] }
     let inset = topInset.isFinite ? max(topInset, 0) : 0
     var usableFrame = frame
     usableFrame.size.height = max(0, frame.height - inset)
-    let side = ScreenGeometry.effectiveRadius(radius, frame: usableFrame)
+    let side = ScreenGeometry.cornerWindowSide(for: radius, frame: usableFrame)
     guard side > 0 else { return [:] }
     return [
       .topLeft: CGRect(x: frame.minX, y: frame.maxY - inset - side, width: side, height: side),
