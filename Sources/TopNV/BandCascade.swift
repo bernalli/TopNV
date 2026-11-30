@@ -12,7 +12,7 @@ final class BandSliceWindow: OverlayWindow {
   }
 }
 
-/// Each pair shares an opacity proportional to the part of its width reached by the entrance.
+/// Each pair blends smoothly over `BandSlice.featherSlices` widths as the entrance front passes.
 @MainActor
 final class BandCascade {
   private struct Pair {
@@ -23,18 +23,31 @@ final class BandCascade {
   }
 
   let frame: CGRect
+  let notchStart: CGFloat
   private let display: UInt32
   private let trace: Bool
   private var pairs: [Pair] = []
+  private let center: BandSliceWindow?
+  private var centerAlpha: CGFloat = 0
   private(set) var isRunning = false
   private static let logger = Logger(subsystem: "TopNV", category: "DesktopReturn")
 
-  init(frame: CGRect, display: UInt32, trace: Bool = false) {
+  init(frame: CGRect, notchWidth: CGFloat = 0, display: UInt32, trace: Bool = false) {
     self.frame = frame
+    self.notchStart = BandSlice.notchStart(width: frame.size.width, notchWidth: notchWidth)
     self.display = display
     self.trace = trace
-    pairs = BandSlice.pairs(in: frame).map { slice in
+    let slices = BandSlice.pairs(in: frame, notchWidth: notchWidth)
+    pairs = slices.map { slice in
       Pair(left: BandSliceWindow(frame: slice.left), right: BandSliceWindow(frame: slice.right), slice: slice)
+    }
+    // Covers any band rows extending below the hardware notch so arrival matches BarWindow exactly.
+    if !slices.isEmpty, notchStart > 0 {
+      let centerFrame = CGRect(x: frame.midX - notchStart, y: frame.minY,
+                               width: 2 * notchStart, height: frame.size.height)
+      center = BandSliceWindow(frame: centerFrame)
+    } else {
+      center = nil
     }
   }
 
@@ -65,11 +78,20 @@ final class BandCascade {
         pairs[index].alpha = alpha
       }
     }
+    if let center {
+      let alpha = pairs.first?.alpha ?? 0
+      if alpha > 0 { lit += 1 }
+      if centerAlpha != alpha {
+        center.alphaValue = alpha
+        centerAlpha = alpha
+      }
+    }
     record(isRunning ? "tick lit=\(lit) outerAlpha=\(outerAlpha)" : "end")
   }
 
   func close() {
     apply(.none)
+    center?.close()
     for pair in pairs {
       pair.left.close()
       pair.right.close()

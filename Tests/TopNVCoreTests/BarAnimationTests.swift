@@ -31,7 +31,7 @@ final class BarAnimationTests: XCTestCase {
     XCTAssertEqual(width(.curtain, 0), 0)
     XCTAssertEqual(width(.calm, 0), 64)
     XCTAssertEqual(width(.curtain, 280), 250, accuracy: 0.001)
-    XCTAssertEqual(width(.calm, 205.2), 282, accuracy: 0.001)
+    XCTAssertEqual(width(.calm, 228.0), 282, accuracy: 0.001)
     XCTAssertEqual(BarAnimation.curtain.corner(at: 560, top: false).progress, 0)
   }
 
@@ -44,17 +44,21 @@ final class BarAnimationTests: XCTestCase {
     // In the build 20 recording, adjacent frames could be 25 ms apart.
     // Advance at least one slice per side early; keep each such step under 15% of the display.
     XCTAssertGreaterThan(width(25) - width(0), 96)
-    for elapsed in stride(from: 0.0, through: 210, by: 1) {
+    for elapsed in stride(from: 0.0, through: 240, by: 1) {
       XCTAssertLessThan(width(elapsed + 25) - width(elapsed), 3024 * 0.15)
     }
   }
 
-  func testAllCalmCornersReachHalfOpacityAtMidTravelAndFullOpacityAtArrival() {
+  func testAllCalmCornersStayHiddenUntilTheBarNearsTheEdgesAndFinishOnArrival() {
     for top in [true, false] {
       let variant = BarAnimation.calm
-      XCTAssertGreaterThan(variant.corner(at: 1000.0 / 60, top: top).progress, 0)
-      XCTAssertEqual(variant.corner(at: 205.2, top: top).progress, 0.5, accuracy: 0.00001)
-      XCTAssertEqual(variant.corner(at: 410.4, top: top).progress, 1)
+      XCTAssertEqual(variant.corner(at: 1000.0 / 60, top: top).progress, 0)
+      XCTAssertEqual(variant.corner(at: 228.0, top: top).progress, 0)
+      XCTAssertEqual(variant.corner(at: 300.0, top: top).progress, 0)
+      let late = variant.corner(at: 380.0, top: top).progress
+      XCTAssertGreaterThan(late, 0)
+      XCTAssertLessThan(late, 1)
+      XCTAssertEqual(variant.corner(at: BarAnimation.calmTravelMS, top: top).progress, 1)
     }
   }
 
@@ -108,13 +112,14 @@ final class BarAnimationTests: XCTestCase {
   func testTheCalmEntranceOnlyGrowsFromTheNotchToTheEdgesForAnyClock() {
     let variant = BarAnimation.calm
     let end = variant.durationMS
-    // The band arrives at 72% of the reference duration, together with the corners.
-    let arrival = end * 0.72
+    // The band arrives at 80% of the reference duration, together with the corners.
+    let arrival = end * 0.80
     let times = [-Double.infinity, -1000, -1, 0] + stride(from: 1.0, through: end, by: 7)
       + [end, end + 1, 5000, .infinity]
-    for (width, notch) in [(1512.0, 185.0), (1000, 150), (1000, 0), (1000, -40), (1000, 10), (1000, 1200), (0, 0)] {
+    for (width, notch) in [(1512.0, 185.0), (1000, 150), (1000, 0), (1000, -40), (1000, 10),
+                           (1000, 1200), (1000, .infinity), (1000, .nan), (0, 0)] {
       let half = width / 2
-      let start = min(max(0, notch / 2 - width * 0.011), max(half, 0))
+      let start = BarAnimation.calmNotchStart(width: width, notch: notch)
       var previous = (halfWidth: -Double.infinity, top: 0.0, bottom: 0.0)
       for time in times {
         let frame = variant.frame(at: time, width: width, height: 33, notch: notch)
@@ -127,13 +132,11 @@ final class BarAnimationTests: XCTestCase {
         XCTAssertEqual(top, bottom, context)
         XCTAssertTrue((0...1).contains(top), context)
         XCTAssertGreaterThanOrEqual(top, previous.top, context)
-        if notch <= width {
-          XCTAssertGreaterThanOrEqual(frame.halfWidth, start - 1e-9, context)
-          XCTAssertLessThanOrEqual(frame.halfWidth, half + 1e-9, context)
-          XCTAssertGreaterThanOrEqual(frame.halfWidth, previous.halfWidth - 1e-9, context)
-        }
+        XCTAssertGreaterThanOrEqual(frame.halfWidth, start - 1e-9, context)
+        XCTAssertLessThanOrEqual(frame.halfWidth, half + 1e-9, context)
+        XCTAssertGreaterThanOrEqual(frame.halfWidth, previous.halfWidth - 1e-9, context)
         if time <= 0 {
-          XCTAssertEqual(frame.halfWidth, max(0, notch / 2 - width * 0.011), accuracy: 1e-9, context)
+          XCTAssertEqual(frame.halfWidth, start, accuracy: 1e-9, context)
           XCTAssertEqual(top, 0, context)
         }
         if time >= arrival + 1 { XCTAssertEqual(frame.halfWidth, half, accuracy: 1e-9, context) }

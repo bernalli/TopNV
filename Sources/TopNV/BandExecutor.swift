@@ -35,9 +35,12 @@ final class BandExecutor: BarPartExecuting {
         let wasReturning = cascades[id]?.isRunning == true
         if !display.preparesCascade {
           cascades.removeValue(forKey: id)?.close()
-        } else if cascades[id]?.frame != frame, display.geometry != nil {
-          cascades.removeValue(forKey: id)?.close()
-          cascades[id] = BandCascade(frame: frame, display: id, trace: trace)
+        } else if let geometry = display.geometry {
+          let notchStart = BandSlice.notchStart(width: frame.size.width, notchWidth: geometry.notchWidth)
+          if cascades[id]?.frame != frame || cascades[id]?.notchStart != notchStart {
+            cascades.removeValue(forKey: id)?.close()
+            cascades[id] = BandCascade(frame: frame, notchWidth: geometry.notchWidth, display: id, trace: trace)
+          }
         }
         let cascade = cascades[id]
         let returning = display.cascadesOnReturn && cascade != nil

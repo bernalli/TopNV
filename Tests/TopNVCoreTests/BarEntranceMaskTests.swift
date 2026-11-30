@@ -7,7 +7,7 @@ final class BarEntranceMaskTests: XCTestCase {
 
   func testCalmBandMaskGrowsFromTheNotchToBothEdges() {
     var previous: CGFloat = 0
-    for time in [0.0, 100, 180, 300, 410.4, 570] {
+    for time in [0.0, 100, 180, 300, 410.4, 456.0, 570] {
       guard case .rect(let rect) = BarEntranceMask.band(elapsedMS: time, bandSize: size, notchWidth: 180) else {
         return XCTFail("Missing band mask")
       }
@@ -16,7 +16,8 @@ final class BarEntranceMaskTests: XCTestCase {
       XCTAssertEqual(rect.height, 34)
       if time == 0 { XCTAssertEqual(rect.width, 158) }
       if time < 570 { XCTAssertGreaterThan(rect.width, previous) }
-      if time >= 410.4 { XCTAssertEqual(rect.width, 1000) }
+      if time < 456.0 { XCTAssertLessThan(rect.width, 1000) }
+      if time >= 456.0 { XCTAssertEqual(rect.width, 1000) }
       previous = rect.width
     }
   }
