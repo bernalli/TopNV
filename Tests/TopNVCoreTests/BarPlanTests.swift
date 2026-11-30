@@ -148,7 +148,7 @@ final class BarPlanTests: XCTestCase {
 
   func testAnEntrancePlanMasksBandAndKeyAndFadesCorners() throws {
     let fixture = BarPlanFixture(active: [7], appearance: .dark)
-    for time in [-600.0, 180, 570] {
+    for time in [-600.0, 180, 380, 570] {
       let plan = try XCTUnwrap(fixture.plan(elapsedMS: time))
       XCTAssertEqual(plan.appearance, .dark)
       let band = try XCTUnwrap(plan.band.frame)
@@ -162,8 +162,14 @@ final class BarPlanTests: XCTestCase {
       XCTAssertNil(plan.edge.frame)
       XCTAssertEqual(plan.edge.mask, .none)
       XCTAssertEqual(plan.edge.alpha, .value(1))
+      let expectedCorner = BarAnimation.calm.corner(at: time, top: true).progress
+      if time == 180 { XCTAssertEqual(expectedCorner, 0) }
+      if time == 380 {
+        XCTAssertGreaterThan(expectedCorner, 0)
+        XCTAssertLessThan(expectedCorner, 1)
+      }
       for corner in ScreenCorner.allCases {
-        XCTAssertEqual(plan.corners[corner]?.alpha, .value(BarAnimation.calm.corner(at: time, top: true).progress))
+        XCTAssertEqual(plan.corners[corner]?.alpha, .value(expectedCorner))
       }
       XCTAssertEqual(plan.blackBottom, 0)
     }

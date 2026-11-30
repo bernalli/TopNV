@@ -41,13 +41,17 @@ public enum BarAnimation: String, CaseIterable, Sendable {
     public var glyphHalfWidth: Double
   }
 
+  public static let calmTravelMS = 456.0
+  public static let calmCornerStartProgress = 0.72
+  public static let notchCornerFraction = 0.011
+
   private static func calmProgress(at time: Double) -> Double {
-    AnimationTiming.bandTravel.progress(time, to: 410.4)
+    AnimationTiming.bandTravel.progress(time, to: Self.calmTravelMS)
   }
 
   public func frame(at time: Double, width: Double, height: Double, notch: Double) -> Frame {
     let half = width / 2
-    let radius = width * 0.011
+    let radius = width * Self.notchCornerFraction
     let start = max(0, notch / 2 - radius)
     var result = Frame(halfWidth: half, height: height, glyphHalfWidth: half)
     switch self {
@@ -98,7 +102,8 @@ public enum BarAnimation: String, CaseIterable, Sendable {
     case .arrows: Corner(style: .growFade, progress: AnimationTiming.easeOut.progress(time, from: 490, to: 620))
     case .breath: Corner(style: .fade, progress: AnimationTiming.linear.progress(
       time, from: top ? 890 : 1000, to: top ? 1000 : 1120))
-    case .calm: Corner(style: .fade, progress: Self.calmProgress(at: time))
+    case .calm: Corner(style: .fade, progress: AnimationTiming.easeOut.progress(
+      Self.calmProgress(at: time), from: Self.calmCornerStartProgress, to: 1))
     case .stretch: Corner(style: .grow, progress: AnimationTiming.settle.progress(time, from: 324, to: 720))
     case .blind: Corner(style: .unfold, progress: AnimationTiming.out.progress(
       time, from: top ? 571.2 : 672, to: top ? 739.2 : 840))

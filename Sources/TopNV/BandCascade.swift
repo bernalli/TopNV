@@ -12,7 +12,7 @@ final class BandSliceWindow: OverlayWindow {
   }
 }
 
-/// Each pair shares an opacity proportional to the part of its width reached by the entrance.
+/// Each pair blends smoothly over `BandSlice.featherSlices` widths as the entrance front passes.
 @MainActor
 final class BandCascade {
   private struct Pair {
@@ -23,17 +23,19 @@ final class BandCascade {
   }
 
   let frame: CGRect
+  let notchStart: CGFloat
   private let display: UInt32
   private let trace: Bool
   private var pairs: [Pair] = []
   private(set) var isRunning = false
   private static let logger = Logger(subsystem: "TopNV", category: "DesktopReturn")
 
-  init(frame: CGRect, display: UInt32, trace: Bool = false) {
+  init(frame: CGRect, notchWidth: CGFloat = 0, display: UInt32, trace: Bool = false) {
     self.frame = frame
+    self.notchStart = BandSlice.notchStart(width: frame.size.width, notchWidth: notchWidth)
     self.display = display
     self.trace = trace
-    pairs = BandSlice.pairs(in: frame).map { slice in
+    pairs = BandSlice.pairs(in: frame, notchWidth: notchWidth).map { slice in
       Pair(left: BandSliceWindow(frame: slice.left), right: BandSliceWindow(frame: slice.right), slice: slice)
     }
   }
