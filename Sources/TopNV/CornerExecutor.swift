@@ -16,7 +16,14 @@ final class CornerExecutor: BarPartExecuting {
           let window: CornerWindow
           if let existing = windows[key] {
             window = existing
-            if let frame = part.frame, window.frame != frame { window.setFrame(frame, display: false) }
+            if let frame = part.frame, window.frame != frame {
+              let sizeChanged = window.frame.size != frame.size
+              window.setFrame(frame, display: false)
+              if sizeChanged {
+                window.contentView?.needsDisplay = true
+                window.displayIfNeeded()
+              }
+            }
           } else if let frame = part.frame {
             window = CornerWindow(corner: corner, frame: frame)
             windows[key] = window
