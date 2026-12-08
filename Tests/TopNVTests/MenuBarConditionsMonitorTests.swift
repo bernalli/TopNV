@@ -22,12 +22,12 @@ final class MenuBarConditionsMonitorTests: XCTestCase {
     XCTAssertTrue(Set(NSApp.windows).subtracting(before).contains(probeWindow))
     XCTAssertEqual(probeWindow.frame.width, 0, accuracy: 0.001)
 
-    // `probeWindow.screen` may be nil for a window without area; match the display by position
-    // so the appearance check cannot be skipped silently.
-    if probeWindow.frame.height > 0 {
-      let screen = try XCTUnwrap(NSScreen.screens.first {
-        MenuBarConditionsMonitor.position(of: probeWindow.frame, isOn: $0.frame)
-      })
+    // `probeWindow.screen` may be nil for a window without area; match the display by position.
+    // On headless CI without an active menu bar, the probe window stays off-screen (e.g. y < 0).
+    if probeWindow.frame.height > 0,
+       let screen = NSScreen.screens.first(where: {
+         MenuBarConditionsMonitor.position(of: probeWindow.frame, isOn: $0.frame)
+       }) {
       XCTAssertNotEqual(monitor.appearance(on: screen), .unknown)
       let reference = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
       reference.isVisible = true
