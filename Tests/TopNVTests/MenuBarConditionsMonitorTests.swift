@@ -18,11 +18,17 @@ final class MenuBarConditionsMonitorTests: XCTestCase {
     defer { monitor.stop() }
 
     pump()
-    let probeWindow = try XCTUnwrap(Set(NSApp.windows).subtracting(before).first)
+    let probeWindow = try XCTUnwrap(monitor.probe?.button?.window)
+    XCTAssertTrue(Set(NSApp.windows).subtracting(before).contains(probeWindow))
     XCTAssertEqual(probeWindow.frame.width, 0, accuracy: 0.001)
-    XCTAssertEqual(probeWindow, monitor.probe?.button?.window)
 
-    if let screen = probeWindow.screen, probeWindow.frame.height > 0 {
+    // `probeWindow.screen` may be nil for a window without area; match the display by position
+    // so the appearance check cannot be skipped silently.
+    if probeWindow.frame.height > 0 {
+      let screen = try XCTUnwrap(NSScreen.screens.first {
+        MenuBarConditionsMonitor.position(of: probeWindow.frame, isOn: $0.frame)
+      })
+      XCTAssertNotEqual(monitor.appearance(on: screen), .unknown)
       let reference = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
       reference.isVisible = true
       defer { NSStatusBar.system.removeStatusItem(reference) }
@@ -91,6 +97,54 @@ final class MenuBarConditionsMonitorTests: XCTestCase {
     XCTAssertTrue(statusItem.isVisible)
   }
 
+  /// The zero-width probe belongs to exactly one display, also on the shared edge of two displays
+  /// placed side by side or stacked.
+  func testZeroWidthProbeIsMatchedToOneDisplayByPosition() {
+    let main = NSRect(x: 0, y: 0, width: 1920, height: 1080)
+    let right = NSRect(x: 1920, y: 0, width: 1440, height: 900)
+    let above = NSRect(x: 0, y: 1080, width: 1920, height: 1080)
+    let onMain = NSRect(x: 1000, y: 1056, width: 0, height: 24)
+    let onEdge = NSRect(x: 1920, y: 876, width: 0, height: 24)
+    let onAbove = NSRect(x: 100, y: 2136, width: 0, height: 24)
+    let offScreen = NSRect(x: 5000, y: 1056, width: 0, height: 24)
+
+    XCTAssertEqual([main, right, above].map { MenuBarConditionsMonitor.position(of: onMain, isOn: $0) },
+                   [true, false, false])
+    XCTAssertEqual([main, right, above].map { MenuBarConditionsMonitor.position(of: onEdge, isOn: $0) },
+                   [false, true, false])
+    XCTAssertEqual([main, right, above].map { MenuBarConditionsMonitor.position(of: onAbove, isOn: $0) },
+                   [false, false, true])
+    XCTAssertFalse([main, right, above].contains { MenuBarConditionsMonitor.position(of: offScreen, isOn: $0) })
+  }
+
+  /// A zero-width window positioned on a display must resolve its appearance even when
+  /// `NSWindow.screen` is nil, while off-screen or non-zero-width nil-screen windows stay unknown.
+  func testZeroWidthWindowWithNilScreenResolvesAppearanceByPosition() throws {
+    _ = NSApplication.shared
+    let screen = try XCTUnwrap(NSScreen.screens.first)
+    let window = ScreenlessWindow(
+      contentRect: NSRect(x: screen.frame.midX, y: screen.frame.maxY - 24, width: 0, height: 24),
+      styleMask: .borderless,
+      backing: .buffered,
+      defer: false)
+    window.minSize = .zero
+    window.setFrame(NSRect(x: screen.frame.midX, y: screen.frame.maxY - 24, width: 0, height: 24), display: false)
+    let button = NSButton()
+    button.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = button
+
+    XCTAssertNil(window.screen)
+    XCTAssertEqual(window.frame.width, 0, accuracy: 0.001)
+    XCTAssertGreaterThan(window.frame.height, 0)
+    XCTAssertEqual(MenuBarConditionsMonitor.appearance(of: button, on: screen), .dark)
+
+    window.setFrame(NSRect(x: screen.frame.minX, y: screen.frame.minY - 33, width: 0, height: 33), display: false)
+    XCTAssertEqual(MenuBarConditionsMonitor.appearance(of: button, on: screen), .unknown)
+
+    window.setFrame(NSRect(x: screen.frame.midX, y: screen.frame.maxY - 24, width: 16, height: 24), display: false)
+    XCTAssertEqual(MenuBarConditionsMonitor.appearance(of: button, on: screen), .unknown)
+  }
+
   /// An off-menubar status item window (height 0) must not report a spurious appearance.
   func testUnplacedStatusItemReportsUnknownAppearance() throws {
     _ = NSApplication.shared
@@ -106,4 +160,8 @@ final class MenuBarConditionsMonitorTests: XCTestCase {
       XCTAssertEqual(monitor.appearance(on: screen), .unknown)
     }
   }
+}
+
+private final class ScreenlessWindow: NSWindow {
+  override var screen: NSScreen? { nil }
 }

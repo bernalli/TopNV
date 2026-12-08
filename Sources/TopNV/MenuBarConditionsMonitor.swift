@@ -32,11 +32,29 @@ final class MenuBarConditionsMonitor {
   }
 
   func appearance(on screen: NSScreen) -> KeyedOverlayState.Appearance {
-    // A probe supplies evidence only for its own display once placed in the menu bar.
-    // Never reuse its light appearance on another display whose wallpaper/menu bar may be dark.
-    guard let button = observedButton, let window = button.window,
-          window.frame.height > 0, window.screen == screen else { return .unknown }
+    guard let button = observedButton else { return .unknown }
+    return Self.appearance(of: button, on: screen)
+  }
+
+  /// A probe supplies evidence only for its own display once placed in the menu bar.
+  /// Never reuse its light appearance on another display whose wallpaper/menu bar may be dark.
+  static func appearance(of button: NSButton, on screen: NSScreen) -> KeyedOverlayState.Appearance {
+    guard let window = button.window, window.frame.height > 0,
+          Self.isWindow(window, on: screen) else { return .unknown }
     return Self.appearance(of: button.effectiveAppearance)
+  }
+
+  /// A window without area intersects no screen, so `NSWindow.screen` cannot be relied on for the
+  /// zero-width probe. Its display is the one whose frame holds the probe's position.
+  static func isWindow(_ window: NSWindow, on screen: NSScreen) -> Bool {
+    guard window.frame.width <= 0 else { return window.screen == screen }
+    return Self.position(of: window.frame, isOn: screen.frame)
+  }
+
+  /// Half-open bounds so a probe on the shared edge of two displays belongs to exactly one.
+  static func position(of windowFrame: NSRect, isOn screenFrame: NSRect) -> Bool {
+    windowFrame.minX >= screenFrame.minX && windowFrame.minX < screenFrame.maxX
+      && windowFrame.midY >= screenFrame.minY && windowFrame.midY < screenFrame.maxY
   }
 
   static func appearance(of appearance: NSAppearance) -> KeyedOverlayState.Appearance {
