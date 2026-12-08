@@ -36,6 +36,7 @@ typealias WindowListReader = @Sendable (WindowListQuery?) -> WindowListRead
 @MainActor
 final class BarSampler: BarSampling {
   var onSample: (() -> Void)?
+  private weak var statusItem: NSStatusItem?
   private var backgroundPreference = MenuBarBackgroundPreference()
   private var monitor: MenuBarConditionsMonitor?
   private var timer: Timer?
@@ -54,9 +55,11 @@ final class BarSampler: BarSampling {
   /// The read that `onSample` delivers. Only the first `sampleNow()` inside `onSample` uses it.
   private var delivered: WindowListRead?
 
-  init(reader: @escaping WindowListReader = { BarSampler.readWindowList($0) },
+  init(statusItem: NSStatusItem? = nil,
+       reader: @escaping WindowListReader = { BarSampler.readWindowList($0) },
        makeSample: ((WindowListRead) -> BarSample)? = nil,
        installTimer: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) }) {
+    self.statusItem = statusItem
     self.reader = reader
     self.makeSample = makeSample
     self.installTimer = installTimer
@@ -77,7 +80,7 @@ final class BarSampler: BarSampling {
   func monitorAppearance(_ enabled: Bool) {
     guard makeSample == nil else { return }
     if enabled && monitor == nil {
-      monitor = MenuBarConditionsMonitor()
+      monitor = MenuBarConditionsMonitor(statusItem: statusItem)
       monitor?.onChange = { [weak self] in self?.requestSample() }
     } else if !enabled {
       monitor?.stop()

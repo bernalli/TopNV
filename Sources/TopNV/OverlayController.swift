@@ -42,10 +42,11 @@ final class OverlayController: NSObject {
       stopAppearanceMonitor: { [weak self] in self?.sampler.monitorAppearance(false) })
   }()
 
-  convenience init(settings: AppSettings) {
+  convenience init(settings: AppSettings, statusItem: NSStatusItem? = nil) {
     let isTestCopy = TestCopy.matches(Bundle.main.bundleIdentifier)
     self.init(settings: settings, displays: { NSScreen.screens.compactMap(BarDisplay.init(screen:)) },
-              sampler: BarSampler(), bands: BandExecutor(trace: isTestCopy), edges: EdgeExecutor(),
+              sampler: BarSampler(statusItem: statusItem),
+              bands: BandExecutor(trace: isTestCopy), edges: EdgeExecutor(),
               corners: CornerExecutor(), keys: nil, makeClock: { EntranceClock(display: $0) },
               orderFront: { NSApp.window(withWindowNumber: $0)?.orderFrontRegardless() },
               scheduleRebuild: { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) },
