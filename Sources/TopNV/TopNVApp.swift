@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       settings: settings, loginItem: loginItem, updates: updates, visibility: menuVisibility,
       isTestCopy: isTestCopy)
     Application.statusMenu = statusMenu
-    let controller = OverlayController(settings: settings)
+    let controller = OverlayController(settings: settings, statusItem: statusMenu.statusItem)
     statusMenu.onEntrancePreview = { [weak controller] in controller?.replayEntrance() }
     controller.onMenuBarBackgroundChange = { [weak statusMenu] in statusMenu?.menuBarBackground = $0 }
     controller.start()
